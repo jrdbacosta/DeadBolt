@@ -27,12 +27,17 @@ export const fetchPartnerTiers = async (connection: Connection): Promise<Partner
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const rows = await (programFor(provider).account as any).partnerTier.all();
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    return rows.map((r: any) => ({
-        address: r.publicKey.toBase58(),
-        partnerWallet: r.account.partnerWallet.toBase58(),
-        customBps: r.account.customBps,
-        isActive: r.account.isActive,
-    }));
+    return rows
+        // Only keep tiers scoped to the active protocol CONFIG PDA.
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        .filter((r: any) => r.publicKey.equals(derivePartnerTierPda(r.account.partnerWallet, CONFIG)))
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        .map((r: any) => ({
+            address: r.publicKey.toBase58(),
+            partnerWallet: r.account.partnerWallet.toBase58(),
+            customBps: r.account.customBps,
+            isActive: r.account.isActive,
+        }));
 };
 
 type TxResult = { success: boolean; data?: { signature: string }; error?: string };

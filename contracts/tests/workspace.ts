@@ -415,7 +415,7 @@ describe("deadbolt vault", () => {
 
       const updateIx = (signer: Signer) => ({
         programAddress,
-        accounts: [w(cfg), rs(signer), r(newTreasury.address)],
+        accounts: [w(cfg), rs(signer), w(newTreasury.address)],
         data: coder.instruction.encode("update_config", {
           new_treasury: new PublicKey(newTreasury.address),
           annual_fee_lamports: new BN(200_000_000),
@@ -436,16 +436,33 @@ describe("deadbolt vault", () => {
 
     it("rejects initialize_config when authority is program-owned", async () => {
       const authority = await funded(5n);
+      const payer = await funded(5n);
       const cfg = await configFor(authority.address);
       await sendIx(assignOwnerIx(authority, programAddress), authority);
-      await expectFailure(initConfigIx(authority, cfg, ANNUAL_FEE, 2000), authority, "InvalidWallet");
+      await expectAnyFailure(initConfigIx(authority, cfg, ANNUAL_FEE, 2000), payer);
+    });
+
+    it("rejects update_config treasury set to a reserved system-owned key", async () => {
+      const reservedSysvarId = address("Sysvar1111111111111111111111111111111111111");
+      const ix = {
+        programAddress,
+        accounts: [w(configPDA), rs(admin), w(reservedSysvarId)],
+        data: coder.instruction.encode("update_config", {
+          new_treasury: new PublicKey(reservedSysvarId),
+          annual_fee_lamports: null,
+          partner_bps: null,
+          new_admin: null,
+          rescue_fee_bps: null,
+        }),
+      };
+      await expectFailure(ix, admin, "InvalidWallet");
     });
 
     it("rejects update_config treasury set to a vault PDA", async () => {
       const v = await setupVault({ deposit: SOL });
       const ix = {
         programAddress,
-        accounts: [w(configPDA), rs(admin), r(v.vault)],
+        accounts: [w(configPDA), rs(admin), w(v.vault)],
         data: coder.instruction.encode("update_config", {
           new_treasury: new PublicKey(v.vault),
           annual_fee_lamports: null,
@@ -462,7 +479,7 @@ describe("deadbolt vault", () => {
       await sendIx(assignOwnerIx(rogueTreasury, programAddress), rogueTreasury);
       const ix = {
         programAddress,
-        accounts: [w(configPDA), rs(admin), r(rogueTreasury.address)],
+        accounts: [w(configPDA), rs(admin), w(rogueTreasury.address)],
         data: coder.instruction.encode("update_config", {
           new_treasury: new PublicKey(rogueTreasury.address),
           annual_fee_lamports: null,
@@ -773,7 +790,7 @@ describe("deadbolt vault", () => {
       const zeroTreasury = await generateKeyPairSigner();
       const setTreasuryIx = {
         programAddress,
-        accounts: [w(cfg), rs(cfgAdmin), r(zeroTreasury.address)],
+        accounts: [w(cfg), rs(cfgAdmin), w(zeroTreasury.address)],
         data: coder.instruction.encode("update_config", {
           new_treasury: new PublicKey(zeroTreasury.address),
           annual_fee_lamports: null,
@@ -815,6 +832,27 @@ describe("deadbolt vault", () => {
       expect(created.locked_annual_fee.toString()).to.equal("2");
       expect(bal(zeroTreasury.address)).to.equal(0n);
       expect(bal(zeroPartner.address)).to.equal(0n);
+    });
+
+    it("rejects create_vault with safe, backup, or partner set to vault PDA itself", async () => {
+      const owner = await funded();
+      const valid = await funded(1n);
+      const v1 = await vaultFor(owner.address, 7775);
+      await expectFailure(
+        await createVaultIx(owner, v1, 7775, v1, valid.address, null, DAY, 0n),
+        owner,
+        "InvalidWallet"
+      );
+      await expectFailure(
+        await createVaultIx(owner, v1, 7775, valid.address, v1, null, DAY, 0n),
+        owner,
+        "InvalidWallet"
+      );
+      await expectFailure(
+        await createVaultIx(owner, v1, 7775, valid.address, valid.address, v1, DAY, 0n),
+        owner,
+        "InvalidPartner"
+      );
     });
   });
 
@@ -984,7 +1022,41 @@ describe("deadbolt vault", () => {
       expect(after.paid_until.toNumber()).to.equal(before.paid_until.toNumber());
     });
 
-    it("rejects overdue owner_withdraw when accrued renewal fees cannot be paid", async () => {
+    it("overdue owner_withdraw does not confiscate partial-period SOL and stays non-blocking", async () => {
+      const v1 = await setupVault({ deposit: 140_000_000n });
+      const tBefore1 = bal(admin.address);
+      const sBefore1 = bal(v1.safe.address);
+      const b1 = fetchAccount("Vault", v1.vault);
+      advance(366 * DAY);
+      await sendIx(withdrawIx(v1.owner, v1, 140_000_000n), v1.owner);
+      expect(bal(v1.safe.address) - sBefore1).to.equal(140_000_000n);
+      expect(bal(admin.address)).to.equal(tBefore1);
+      expect(fetchAccount("Vault", v1.vault).last_check_in.toNumber()).to.equal(b1.last_check_in.toNumber());
+
+      const v2 = await setupVault({ deposit: 250_000_000n });
+      const tBefore2 = bal(admin.address);
+      const sBefore2 = bal(v2.safe.address);
+      const b2 = fetchAccount("Vault", v2.vault);
+      advance(366 * DAY * 2);
+      await sendIx(withdrawIx(v2.owner, v2, 100_000_000n), v2.owner);
+      expect(bal(admin.address) - tBefore2).to.equal(ANNUAL_FEE);
+      expect(bal(v2.safe.address) - sBefore2).to.equal(100_000_000n);
+      const a2 = fetchAccount("Vault", v2.vault);
+      expect(a2.paid_until.toNumber()).to.equal(b2.paid_until.toNumber() + 365 * DAY);
+      expect(a2.last_check_in.toNumber()).to.equal(b2.last_check_in.toNumber());
+    });
+
+    it("overdue owner dust deposit does not refresh last_check_in", async () => {
+      const v = await setupVault({ deposit: 0n });
+      const before = fetchAccount("Vault", v.vault);
+      advance(366 * DAY);
+      await sendIx(depositIx(v.owner, v, 1n), v.owner);
+      const after = fetchAccount("Vault", v.vault);
+      expect(after.last_check_in.toNumber()).to.equal(before.last_check_in.toNumber());
+      expect(after.paid_until.toNumber()).to.equal(before.paid_until.toNumber());
+    });
+
+    it("rejects overdue owner_withdraw when vault has 0 spendable SOL", async () => {
       const v = await setupVault({ deposit: 0n });
       const before = fetchAccount("Vault", v.vault);
       const safeBefore = bal(v.safe.address);
@@ -1025,6 +1097,55 @@ describe("deadbolt vault", () => {
       const vault = fetchAccount("Vault", v.vault);
       expect(vault.is_active).to.equal(false);
       expect(toAddressString(vault.swept_to)).to.equal(v.safe.address);
+    });
+
+    it("folds waived sub-rent rescue fee into safe wallet when treasury has 0 lamports", async () => {
+      const cfgAdmin = await funded(5n);
+      const cfg = await configFor(cfgAdmin.address);
+      await sendIx(initConfigIx(cfgAdmin, cfg, ANNUAL_FEE, 1500), cfgAdmin);
+      const owner = await funded();
+      const backup = await funded(1n);
+      const safe = await funded(1n);
+      const vault = await vaultFor(owner.address, 7776);
+      const depositAmt = 10_000_000n; // 0.01 SOL -> 50 bps fee = 50_000 lamports (< 890_880 rent min)
+      await sendIx(
+        await createVaultIx(owner, vault, 7776, backup.address, safe.address, null, DAY, depositAmt, cfgAdmin.address, {
+          config: cfg,
+          platformTreasury: cfgAdmin.address,
+        }),
+        owner
+      );
+
+      // Rotate treasury to a fresh 0-lamport wallet so kill-switch fee is sub-rent
+      const zeroTreasury = await generateKeyPairSigner();
+      await sendIx(
+        {
+          programAddress,
+          accounts: [w(cfg), rs(cfgAdmin), w(zeroTreasury.address)],
+          data: coder.instruction.encode("update_config", {
+            new_treasury: new PublicKey(zeroTreasury.address),
+            annual_fee_lamports: null,
+            partner_bps: null,
+            new_admin: null,
+            rescue_fee_bps: null,
+          }),
+        },
+        cfgAdmin
+      );
+
+      const sBefore = bal(safe.address);
+      await sendIx(
+        {
+          programAddress,
+          accounts: [ws(owner), r(cfg), w(vault), w(safe.address), w(zeroTreasury.address)],
+          data: coder.instruction.encode("trigger_kill_switch", {}),
+        },
+        owner
+      );
+      // Entire 0.01 SOL goes to safe_wallet (waived 50_000 lamport fee is not stranded in vault)
+      expect(bal(safe.address) - sBefore).to.equal(depositAmt);
+      expect(bal(zeroTreasury.address)).to.equal(0n);
+      expect(bal(vault)).to.equal(vaultRent());
     });
 
     it("owner can trigger kill switch; vault then rejects deposits", async () => {
@@ -1209,6 +1330,32 @@ describe("deadbolt vault", () => {
       await expectAnyFailure(await withdrawTokenIx(v, 1_000n, undefined, randoAta), v.owner);
       await expectAnyFailure(await withdrawTokenIx(v, 1_000n, undefined, ownerOwnAta), v.owner);
       expect(tokenAmount(await ataFor(v.vault, mint.address))).to.equal(10_000n);
+    });
+
+    it("deposit_token and owner_withdraw_token reject a rogue Config", async () => {
+      const v = await setupVault({ deposit: SOL });
+      const ownerAta = await fundTokens(v.owner, 10_000n);
+      await sendIx(await depositTokenIx(v.owner, ownerAta, v, 5_000n), v.owner);
+
+      const attacker = await funded(5n);
+      const rogueCfg = await configFor(attacker.address);
+      await sendIx(initConfigIx(attacker, rogueCfg, 0n, 0), attacker);
+      const rogueTier = await tierFor(attacker.address, rogueCfg);
+
+      advance(366 * DAY);
+      const badDep = await depositTokenIx(v.owner, ownerAta, v, 1_000n);
+      badDep.accounts[1] = r(rogueCfg);
+      badDep.accounts[6] = w(attacker.address);
+      badDep.accounts[7] = w(attacker.address);
+      badDep.accounts[8] = r(rogueTier);
+      await expectFailure(badDep, v.owner, "Unauthorized");
+
+      const badWd = await withdrawTokenIx(v, 1_000n);
+      badWd.accounts[1] = r(rogueCfg);
+      badWd.accounts[7] = w(attacker.address);
+      badWd.accounts[8] = w(attacker.address);
+      badWd.accounts[9] = r(rogueTier);
+      await expectFailure(badWd, v.owner, "Unauthorized");
     });
 
     async function withdrawTokenIx(

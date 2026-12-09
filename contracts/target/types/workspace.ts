@@ -114,6 +114,10 @@ export type Workspace = {
               },
               {
                 "kind": "account",
+                "path": "config"
+              },
+              {
+                "kind": "account",
                 "path": "partner"
               }
             ]
@@ -260,6 +264,10 @@ export type Workspace = {
                   101,
                   114
                 ]
+              },
+              {
+                "kind": "account",
+                "path": "config"
               },
               {
                 "kind": "arg",
@@ -529,6 +537,10 @@ export type Workspace = {
               },
               {
                 "kind": "account",
+                "path": "config"
+              },
+              {
+                "kind": "account",
                 "path": "partner"
               }
             ]
@@ -693,6 +705,10 @@ export type Workspace = {
                   101,
                   114
                 ]
+              },
+              {
+                "kind": "account",
+                "path": "config"
               },
               {
                 "kind": "account",
@@ -1099,6 +1115,10 @@ export type Workspace = {
               },
               {
                 "kind": "account",
+                "path": "config"
+              },
+              {
+                "kind": "account",
                 "path": "partner"
               }
             ]
@@ -1482,6 +1502,10 @@ export type Workspace = {
                 ]
               },
               {
+                "kind": "account",
+                "path": "config"
+              },
+              {
                 "kind": "arg",
                 "path": "partnerWallet"
               }
@@ -1680,7 +1704,93 @@ export type Workspace = {
         },
         {
           "name": "recipientTokenAccount",
-          "writable": true
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "account",
+                "path": "recipientOwner"
+              },
+              {
+                "kind": "const",
+                "value": [
+                  6,
+                  221,
+                  246,
+                  225,
+                  215,
+                  101,
+                  161,
+                  147,
+                  217,
+                  203,
+                  225,
+                  70,
+                  206,
+                  235,
+                  121,
+                  172,
+                  28,
+                  180,
+                  133,
+                  237,
+                  95,
+                  91,
+                  55,
+                  145,
+                  58,
+                  140,
+                  245,
+                  133,
+                  126,
+                  255,
+                  0,
+                  169
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "mint"
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                140,
+                151,
+                37,
+                143,
+                78,
+                36,
+                137,
+                241,
+                187,
+                61,
+                16,
+                41,
+                20,
+                142,
+                13,
+                131,
+                11,
+                90,
+                19,
+                153,
+                218,
+                255,
+                16,
+                132,
+                4,
+                142,
+                123,
+                216,
+                219,
+                233,
+                248,
+                89
+              ]
+            }
+          }
         },
         {
           "name": "treasuryTokenAccount",

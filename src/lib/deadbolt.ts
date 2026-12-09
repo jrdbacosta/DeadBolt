@@ -674,7 +674,10 @@ export class DeadBoltSDK {
 
             const builder = this.program.methods
                 .updateConfig(newTreasury, fee, bps, newAdmin, params.rescueFeeBps ?? null)
-                .accountsPartial({ config: this.configAddress, admin });
+                .accountsPartial({ config: this.configAddress, admin })
+                .remainingAccounts(
+                    newTreasury ? [{ pubkey: newTreasury, isWritable: true, isSigner: false }] : [],
+                );
             return { success: true, data: { signature: await this.send(builder) } };
         } catch (error) {
             return { success: false, error: this.parseError(error, 'Config update failed') };
@@ -705,7 +708,7 @@ export class DeadBoltSDK {
                     vault: vaultAddress,
                     platformTreasury: cfg.data.platformTreasury,
                     partner,
-                    partnerTier: this.derivePartnerTier(partner),
+                    partnerTier: this.derivePartnerTier(partner, vault.config),
                     systemProgram: SystemProgram.programId,
                 });
 
@@ -992,8 +995,8 @@ export class DeadBoltSDK {
 
             const recipient = vault.sweptTo;
             const treasury = cfg.data.platformTreasury;
-            const recipientAta = getAssociatedTokenAddressSync(mint, recipient);
-            const treasuryAta = getAssociatedTokenAddressSync(mint, treasury);
+            const recipientAta = getAssociatedTokenAddressSync(mint, recipient, true);
+            const treasuryAta = getAssociatedTokenAddressSync(mint, treasury, true);
 
             // A fresh backup / cold wallet usually has no token account yet — create any missing ATAs
             // up front (caller pays rent) so the sweep never fails on an uninitialised destination.

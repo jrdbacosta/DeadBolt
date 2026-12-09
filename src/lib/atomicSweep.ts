@@ -100,7 +100,10 @@ const tokenGroups = async (
     if (!holdings.length) return [];
 
     const mints = holdings.map((h) => new PublicKey(h.mint));
-    const atas = mints.flatMap((m) => [getAssociatedTokenAddressSync(m, recipient), getAssociatedTokenAddressSync(m, treasury)]);
+    const atas = mints.flatMap((m) => [
+        getAssociatedTokenAddressSync(m, recipient, true),
+        getAssociatedTokenAddressSync(m, treasury, true),
+    ]);
     const infos: unknown[] = [];
     for (let i = 0; i < atas.length; i += 100) {
         infos.push(...(await program.provider.connection.getMultipleAccountsInfo(atas.slice(i, i + 100), 'confirmed')));

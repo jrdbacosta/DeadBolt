@@ -31,6 +31,10 @@ const PROGRAM_ERRORS: { name: string; text: string }[] = [
     },
     { name: 'TokenAccountNotEmpty', text: 'This vault still holds SPL tokens. Withdraw them before closing the vault.' },
     { name: 'VaultIdRetired', text: 'This vault ID was closed before and can never be reused. Try creating the vault again.' },
+    {
+        name: 'FeeSlippageExceeded',
+        text: 'Protocol fees changed since this page loaded. Refresh and review the updated fee receipt before creating your vault.',
+    },
 ];
 
 const BASE_CODE = 6000;

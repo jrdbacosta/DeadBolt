@@ -160,8 +160,13 @@ pub mod workspace {
             (MIN_TIMEOUT..=MAX_TIMEOUT).contains(&timeout_seconds),
             ErrorCode::InvalidTimeout
         );
+        let vault_key = ctx.accounts.vault.key();
         require!(
-            backup_wallet != owner_key && safe_wallet != owner_key,
+            backup_wallet != owner_key
+                && safe_wallet != owner_key
+                && backup_wallet != vault_key
+                && safe_wallet != vault_key
+                && vault_key != config.platform_treasury,
             ErrorCode::InvalidWallet
         );
         require!(
@@ -170,7 +175,7 @@ pub mod workspace {
         );
         if let Some(p) = partner_wallet {
             require!(
-                p != owner_key && p != Pubkey::default(),
+                p != owner_key && p != Pubkey::default() && p != vault_key,
                 ErrorCode::InvalidPartner
             );
         }
@@ -298,7 +303,6 @@ pub mod workspace {
                 ctx.accounts.partner.key(),
                 &ctx.accounts.partner_tier.to_account_info(),
             )?;
-            ctx.accounts.vault.last_check_in = now;
             process_renewal(
                 &mut ctx.accounts.vault,
                 &ctx.accounts.platform_treasury.to_account_info(),
@@ -308,6 +312,9 @@ pub mod workspace {
                 None,
                 false,
             )?;
+            if ctx.accounts.vault.is_active && now <= ctx.accounts.vault.paid_until {
+                ctx.accounts.vault.last_check_in = now;
+            }
         }
 
         emit!(Deposited {
@@ -342,12 +349,16 @@ pub mod workspace {
         let vault_info = ctx.accounts.vault.to_account_info();
         let spendable = spendable_lamports(&vault_info)?;
         require!(amount <= spendable, ErrorCode::InsufficientVaultBalance);
+        let safe_info = ctx.accounts.safe_wallet.to_account_info();
+        require!(safe_info.key() != vault_info.key(), ErrorCode::InvalidWallet);
+        require!(
+            safe_info.lamports().saturating_add(amount)
+                >= Rent::get()?.minimum_balance(safe_info.data_len()),
+            ErrorCode::InvalidAmount
+        );
 
-        move_lamports(
-            &vault_info,
-            &ctx.accounts.safe_wallet.to_account_info(),
-            amount,
-        )?;
+        let transferred = move_lamports(&vault_info, &safe_info, amount)?;
+        require!(transferred == amount, ErrorCode::InvalidAmount);
 
         let vault = &mut ctx.accounts.vault;
         if vault.is_active && now <= vault.paid_until {
@@ -404,14 +415,16 @@ pub mod workspace {
         let vault_info = ctx.accounts.vault.to_account_info();
         let spendable = spendable_lamports(&vault_info)?;
         let fee = bps_of(spendable, fee_bps)?;
-        let rest = spendable.checked_sub(fee).ok_or(ErrorCode::MathOverflow)?;
 
-        move_lamports(
+        let fee_paid = move_lamports(
             &vault_info,
             &ctx.accounts.platform_treasury.to_account_info(),
             fee,
         )?;
-        move_lamports(
+        let rest = spendable
+            .checked_sub(fee_paid)
+            .ok_or(ErrorCode::MathOverflow)?;
+        let amount_rescued = move_lamports(
             &vault_info,
             &ctx.accounts.safe_wallet.to_account_info(),
             rest,
@@ -425,8 +438,8 @@ pub mod workspace {
             vault: vault.key(),
             triggered_by: authority_key,
             safe_wallet: safe_key,
-            amount_rescued: rest,
-            fee,
+            amount_rescued,
+            fee: fee_paid,
         });
         Ok(())
     }
@@ -448,14 +461,16 @@ pub mod workspace {
         let vault_info = ctx.accounts.vault.to_account_info();
         let spendable = spendable_lamports(&vault_info)?;
         let fee = bps_of(spendable, fee_bps)?;
-        let rest = spendable.checked_sub(fee).ok_or(ErrorCode::MathOverflow)?;
 
-        move_lamports(
+        let fee_paid = move_lamports(
             &vault_info,
             &ctx.accounts.platform_treasury.to_account_info(),
             fee,
         )?;
-        move_lamports(
+        let rest = spendable
+            .checked_sub(fee_paid)
+            .ok_or(ErrorCode::MathOverflow)?;
+        let amount_rescued = move_lamports(
             &vault_info,
             &ctx.accounts.backup_wallet.to_account_info(),
             rest,
@@ -469,8 +484,8 @@ pub mod workspace {
             vault: vault.key(),
             claimed_by: caller_key,
             backup_wallet: backup_key,
-            amount_rescued: rest,
-            fee,
+            amount_rescued,
+            fee: fee_paid,
         });
         Ok(())
     }
@@ -746,11 +761,11 @@ pub mod workspace {
         }
 
         let vault_info = ctx.accounts.vault.to_account_info();
-        let lamports_returned = spendable_lamports(&vault_info)?;
-        move_lamports(
+        let spendable = spendable_lamports(&vault_info)?;
+        let lamports_returned = move_lamports(
             &vault_info,
             &ctx.accounts.safe_wallet.to_account_info(),
-            lamports_returned,
+            spendable,
         )?;
 
         let vault = &mut ctx.accounts.vault;
@@ -795,11 +810,9 @@ fn system_transfer_or_skip_subrent<'info>(
     if amount == 0 {
         return Ok(0);
     }
-    if to.lamports() == 0 {
-        let rent_min = Rent::get()?.minimum_balance(to.data_len());
-        if amount < rent_min {
-            return Ok(0);
-        }
+    let rent_min = Rent::get()?.minimum_balance(to.data_len());
+    if to.lamports().saturating_add(amount) < rent_min {
+        return Ok(0);
     }
     system_transfer(system_program, from, to, amount)?;
     Ok(amount)
@@ -854,29 +867,30 @@ fn spendable_lamports(info: &AccountInfo) -> Result<u64> {
     Ok(info.lamports().saturating_sub(rent_min))
 }
 
-fn move_lamports(from: &AccountInfo, to: &AccountInfo, amount: u64) -> Result<()> {
+fn move_lamports(from: &AccountInfo, to: &AccountInfo, amount: u64) -> Result<u64> {
     if amount == 0 || from.key() == to.key() {
-        return Ok(());
+        return Ok(0);
     }
     if to
         .lamports()
         .saturating_add(amount)
         < Rent::get()?.minimum_balance(to.data_len())
     {
-        return Ok(());
+        return Ok(0);
     }
     let from_balance = from.lamports();
-    let to_balance = to.lamports();
     **from.try_borrow_mut_lamports()? = from_balance
         .checked_sub(amount)
         .ok_or(ErrorCode::InsufficientVaultBalance)?;
+    let to_balance = to.lamports();
     **to.try_borrow_mut_lamports()? = to_balance
         .checked_add(amount)
         .ok_or(ErrorCode::MathOverflow)?;
-    Ok(())
+    Ok(amount)
 }
 
 fn require_system_wallet(info: &AccountInfo) -> Result<()> {
+    require!(info.is_writable, ErrorCode::InvalidWallet);
     require!(info.owner == &anchor_lang::system_program::ID, ErrorCode::InvalidWallet);
     require!(!info.executable, ErrorCode::InvalidWallet);
     require!(info.data_is_empty(), ErrorCode::InvalidWallet);
@@ -927,38 +941,48 @@ fn process_renewal<'info>(
         .ok_or(ErrorCode::MathOverflow)?;
     let vault_info = vault.to_account_info();
     let spendable = spendable_lamports(&vault_info)?;
-    let amount_to_collect = if spendable >= total_fee {
-        total_fee
+    let periods_paid = if spendable >= total_fee {
+        periods_due_u64
     } else if let Some((system_program, owner)) = owner_funding {
         let top_up = total_fee
             .checked_sub(spendable)
             .ok_or(ErrorCode::MathOverflow)?;
+        require!(owner.lamports() >= top_up, ErrorCode::InsufficientVaultBalance);
         system_transfer(system_program, owner, vault_info.clone(), top_up)?;
-        total_fee
+        periods_due_u64
     } else {
-        spendable
+        let affordable = spendable
+            .checked_div(fee)
+            .ok_or(ErrorCode::MathOverflow)?;
+        periods_due_u64.min(affordable)
     };
     if require_full_payment {
         require!(
-            amount_to_collect == total_fee,
+            periods_paid == periods_due_u64,
             ErrorCode::InsufficientVaultBalance
         );
     }
-    if amount_to_collect == 0 {
-        return Ok(());
-    }
-
-    let (partner_share, treasury_share) =
-        split_fee(amount_to_collect, partner_bps, vault.partner_wallet.is_some())?;
-    move_lamports(&vault_info, partner, partner_share)?;
-    move_lamports(&vault_info, treasury, treasury_share)?;
-
-    let periods_paid = amount_to_collect
-        .checked_div(fee)
-        .ok_or(ErrorCode::MathOverflow)?;
     if periods_paid == 0 {
         return Ok(());
     }
+    let amount_to_collect = fee
+        .checked_mul(periods_paid)
+        .ok_or(ErrorCode::MathOverflow)?;
+
+    let (partner_share, mut treasury_share) =
+        split_fee(amount_to_collect, partner_bps, vault.partner_wallet.is_some())?;
+    let partner_paid = move_lamports(&vault_info, partner, partner_share)?;
+    let partner_dust = partner_share
+        .checked_sub(partner_paid)
+        .ok_or(ErrorCode::MathOverflow)?;
+    treasury_share = treasury_share
+        .checked_add(partner_dust)
+        .ok_or(ErrorCode::MathOverflow)?;
+    let treasury_paid = move_lamports(&vault_info, treasury, treasury_share)?;
+    let fee_paid = partner_paid
+        .checked_add(treasury_paid)
+        .ok_or(ErrorCode::MathOverflow)?;
+
     let periods_paid_i64 = i64::try_from(periods_paid).map_err(|_| error!(ErrorCode::MathOverflow))?;
     let extension = SECONDS_PER_YEAR
         .checked_mul(periods_paid_i64)
@@ -970,9 +994,9 @@ fn process_renewal<'info>(
 
     emit!(RenewalProcessed {
         vault: vault.key(),
-        fee: amount_to_collect,
-        partner_share,
-        treasury_share,
+        fee: fee_paid,
+        partner_share: partner_paid,
+        treasury_share: treasury_paid,
         paid_until: vault.paid_until,
     });
     Ok(())
@@ -1281,6 +1305,7 @@ pub struct DepositToken<'info> {
         mut,
         seeds = [b"vault", vault.owner.as_ref(), &vault.vault_id.to_le_bytes()],
         bump = vault.bump,
+        has_one = config @ ErrorCode::Unauthorized,
         constraint = vault.is_active @ ErrorCode::VaultInactive,
     )]
     pub vault: Box<Account<'info, Vault>>,
@@ -1335,6 +1360,7 @@ pub struct OwnerWithdrawToken<'info> {
         seeds = [b"vault", vault.owner.as_ref(), &vault.vault_id.to_le_bytes()],
         bump = vault.bump,
         has_one = owner @ ErrorCode::Unauthorized,
+        has_one = config @ ErrorCode::Unauthorized,
         constraint = vault.is_active || vault.swept_to.is_none() @ ErrorCode::VaultInactive,
     )]
     pub vault: Box<Account<'info, Vault>>,
