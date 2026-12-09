@@ -30,6 +30,10 @@ DeadBolt lets you lock SOL and SPL tokens in your own on-chain vault with a dead
 4. **Generated IDL `writable` (`mut`) Note:** In `contracts/target/idl/workspace.json`, `safe_wallet` and `backup_wallet` appear as instruction arguments only in `create_vault` (`lines 520–525`); they are `writable: true` on exit instructions that receive SOL lamports, and `owner_withdraw_token.safe_wallet` is not writable because it is only the destination SPL account authority. Solana destinations for SOL lamports use `mut`.
 5. **Known Minor V1 Notes (Pre-Mainnet):** Reviewers should note that `closed_marker` checks `lamports() == 0` (`lib.rs:133–136`); pre-dusting a specific `vault_id` PDA simply requires retrying with a different `vault_id`, with zero funds at risk. `close_vault` relies on the caller passing any open SPL token accounts; the account constraints and vault close flow handle these accounts on-chain.
 
+## DEMO
+
+[Watch the DEMO on YouTube](https://youtu.be/mOXyh67-pDA)
+
 ## Screenshots
 
 ### Create Vault
