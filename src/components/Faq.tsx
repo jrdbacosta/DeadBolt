@@ -15,8 +15,7 @@ const FAQS: { q: string; a: React.ReactNode }[] = [
                 No. DeadBolt is 100% non-custodial. Each vault's funds sit in its own Solana Program Derived Address
                 (PDA), and only the program's rules can move them: you can withdraw or close the vault (0% fee, always
                 paid to your Safe Cold Wallet), you or
-                your safe wallet can trigger the <span className="text-foreground">Emergency Kill Switch</span>, and your
-                backup wallet can make the <span className="text-foreground">90-Day Claim</span> once your timer runs out.
+                your safe wallet can trigger the <span className="text-foreground">Emergency Kill Switch</span>, and once the timer runs out, anyone can submit the <span className="text-foreground">90-Day Claim</span>, which pays only to your fixed backup wallet.
                 The smart contract has <span className="text-foreground">no admin withdrawal function</span>. Only two fees
                 ever leave a vault: the annual renewal and the 0.5% rescue fee. Each vault permanently locks in today's
                 0.15 SOL/yr and 0.5% terms for life.
@@ -49,9 +48,9 @@ const FAQS: { q: string; a: React.ReactNode }[] = [
                 Anchor and native Solana token programs.
                 <br />
                 <br />
-                On Devnet, upgrade authority is retained so we can ship fixes. V1 launches on Mainnet with third-party
-                security reviews in Weeks 1–4 and is then permanently frozen (<Code>Upgrade Authority: None</Code>), with
-                a hard 10 SOL cap per vault. V2 will be a separate Program ID, and moving to it is a free self-migration:
+                On Devnet, upgrade authority is retained so we can ship fixes. V1 is intended to be permanently frozen on Mainnet
+                after release (<Code>Upgrade Authority: None</Code>). The 10 SOL cap applies to SOL held by each vault;
+                classic SPL token deposits are not subject to that SOL cap. V2 will be a separate Program ID, and moving to it is a free self-migration:
                 close your V1 vault (0% fee, rent back) and open a V2 one.
             </>
         ),
@@ -61,8 +60,9 @@ const FAQS: { q: string; a: React.ReactNode }[] = [
         a: (
             <>
                 Your vault lives permanently on the Solana blockchain, not on our servers. If this site disappears, your
-                backup wallet or safe cold wallet can still run the 90-Day Claim (<Code>claim_expired_vault</Code>) or the
-                Emergency Kill Switch (<Code>trigger_kill_switch</Code>) directly on-chain, using the program's Anchor IDL, a simple script or any
+                any wallet can still submit the 90-Day Claim (<Code>claim_expired_vault</Code>), which pays to the fixed backup
+                wallet. The owner or safe wallet can trigger the Emergency Kill Switch (<Code>trigger_kill_switch</Code>)
+                directly on-chain, using the program's Anchor IDL, a simple script or any
                 open-source frontend. The program is publicly viewable on{' '}
                 <a href={explorerAddress(programId)} target="_blank" rel="noreferrer" className="text-primary underline-offset-4 hover:underline">
                     Solana Explorer
@@ -95,9 +95,9 @@ const FAQS: { q: string; a: React.ReactNode }[] = [
         q: 'How much can one vault hold?',
         a: (
             <>
-                DeadBolt V1 supports vaults up to 10 SOL (making the most sense from 1–10 SOL and up). The cap is enforced
-                on-chain, so once V1 is frozen the worst-case exposure of any single vault is strictly limited. You can
-                open several vaults. V2 will launch as a separate contract for larger vaults and staking.
+                DeadBolt V1 has a 10 SOL cap on the SOL held in each vault. That cap does not apply to classic SPL token deposits,
+                which are governed by their token balances rather than the SOL cap. You can open several vaults. V2 is
+                planned as a separate contract for larger vaults and staking.
             </>
         ),
     },
