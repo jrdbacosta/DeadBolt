@@ -19,6 +19,9 @@ const Header = () => {
             <NavLink to="/roadmap" className={navClass}>
                 Litepaper
             </NavLink>
+            <NavLink to="/use-cases" className={navClass}>
+                Use Cases
+            </NavLink>
             <NavLink to="/partners" className={navClass}>
                 Partners
             </NavLink>
