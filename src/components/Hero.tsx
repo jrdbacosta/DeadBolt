@@ -6,7 +6,7 @@ const BENEFITS = [
     {
         icon: KeyRound,
         title: '90-Day Claim',
-        body: 'Lose your keys or miss your check-in window and the vault releases to your backup wallet, automatically and on-chain.',
+        body: 'If the inactivity timer expires, anyone can submit a claim and the vault pays your preselected backup wallet on-chain.',
         tone: 'text-primary',
     },
     {
