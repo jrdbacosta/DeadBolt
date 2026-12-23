@@ -59,8 +59,7 @@ const FAQS: { q: string; a: React.ReactNode }[] = [
         q: 'What if your website goes offline?',
         a: (
             <>
-                Your vault lives permanently on the Solana blockchain, not on our servers. If this site disappears, your
-                any wallet can still submit the 90-Day Claim (<Code>claim_expired_vault</Code>), which pays to the fixed backup
+                Your vault lives permanently on the Solana blockchain, not on our servers. If this site disappears, any wallet can still submit the 90-Day Claim (<Code>claim_expired_vault</Code>), which pays to the fixed backup
                 wallet. The owner or safe wallet can trigger the Emergency Kill Switch (<Code>trigger_kill_switch</Code>)
                 directly on-chain, using the program's Anchor IDL, a simple script or any
                 open-source frontend. The program is publicly viewable on{' '}
