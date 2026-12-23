@@ -27,7 +27,7 @@ const CONTENT: Record<string, CaseContent> = {
             'Create a vault and nominate the safe wallet and backup wallet. Neither destination can be the owner wallet that signs creation.',
             'The inactivity timer starts at creation and resets when the owner performs supported activity, including check-in, deposits, withdrawals or a timeout change.',
             'After the timeout passes, any wallet can submit the claim. The claim pays the backup wallet; the timer does not transfer funds automatically.',
-            'Until the claim actually lands, the owner can still use the available owner withdrawal or Emergency Kill Switch routes.',
+            'Until the timed claim actually lands, the owner can still use the available owner withdrawal or Emergency Kill Switch routes. Once the claim succeeds, the vault becomes inactive and the owner’s exit routes close.',
         ],
         boundaries: [
             'The backup wallet is fixed at creation and cannot be replaced in V1. If the beneficiary loses access, the destination cannot simply be redirected to a new wallet.',
@@ -69,7 +69,7 @@ const CONTENT: Record<string, CaseContent> = {
         steps: [
             'Connect the giver’s wallet and create the vault.',
             'Set the recipient’s wallet as the backup wallet.',
-            'Enable the separate safe-wallet option and enter an address controlled by the giver. It must differ from the connected wallet signing creation. V1 does not require the safe wallet and recipient backup wallet to be different, although using separate addresses keeps the two roles distinct.',
+            'Enable the separate safe-wallet option and enter an address controlled by the giver. It must differ from the connected wallet signing creation. V1 does not require the safe wallet and recipient backup wallet to be different. If you use the same address for both, the recipient (as holder of that address) can also trigger the Emergency Kill Switch at any time.',
             'Choose the inactivity timeout. A 90-day default is suitable for the gift experience. The one-minute preset is displayed only on Devnet for testing; 60 seconds is the program minimum, not a Devnet-only rule.',
             'The giver can still withdraw to the safe wallet or trigger the Emergency Kill Switch while the vault is active. Once the timeout expires, anyone can submit the claim to pay the recipient’s backup wallet. Whichever exit succeeds first closes the vault and disables the alternative route.',
         ],
