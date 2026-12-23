@@ -60,7 +60,7 @@ const UseCases = () => {
                     <div className="grid gap-5 sm:grid-cols-2">
                         <div><h3 className="font-display text-lg font-semibold">Fixed destinations</h3><p className="mt-2 text-sm leading-relaxed text-muted-foreground">Each vault has a safe wallet and a backup wallet set at creation. The owner’s signing wallet cannot be used as either destination.</p></div>
                         <div><h3 className="font-display text-lg font-semibold">Inactivity timer</h3><p className="mt-2 text-sm leading-relaxed text-muted-foreground">90 days is the standard default. Once the timeout passes, any wallet can submit the claim, but the funds go only to the nominated backup wallet.</p></div>
-                        <div><h3 className="font-display text-lg font-semibold">Fees</h3><p className="mt-2 text-sm leading-relaxed text-muted-foreground">V1 charges 0.15 SOL per year. A 0.5% rescue fee applies to the Emergency Kill Switch and timed claim. Ordinary withdrawals have no fee.</p></div>
+                        <div><h3 className="font-display text-lg font-semibold">Fees</h3><p className="mt-2 text-sm leading-relaxed text-muted-foreground">The owner pays the 0.15 SOL first-year fee at creation. Each later annual renewal is auto-debited from the vault balance. A 0.5% rescue fee applies to the Emergency Kill Switch and timed claim; ordinary withdrawals have no fee.</p></div>
                         <div><h3 className="font-display text-lg font-semibold">No automatic transfer</h3><p className="mt-2 text-sm leading-relaxed text-muted-foreground">The timer makes a claim available; it does not move funds by itself. The claim must be submitted on-chain.</p></div>
                     </div>
                 </div>
