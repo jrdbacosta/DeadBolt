@@ -140,8 +140,8 @@ const CreateVaultForm = ({ onCreated }: { onCreated: () => void }) => {
                     label="Backup wallet"
                     hint={
                         separateSafe
-                            ? '90-Day Claim destination if check-ins are missed — lost-key recovery or inheritance.'
-                            : '90-Day Claim destination if check-ins are missed. Also receives (and can trigger) the Emergency Kill Switch, and receives all normal withdrawals and vault closures.'
+                            ? '90-Day Claim destination if check-ins are missed — lost-key recovery or inheritance. The separate safe wallet receives normal withdrawals and Emergency Kill Switch funds.'
+                            : '90-Day Claim destination if check-ins are missed. Because no separate safe wallet is enabled, this wallet also receives normal withdrawals and can trigger the Emergency Kill Switch at any time.'
                     }
                     error={err('backup')}
                 >
@@ -159,7 +159,7 @@ const CreateVaultForm = ({ onCreated }: { onCreated: () => void }) => {
                         <span>
                             <span className="block text-sm font-medium">Use a separate safe wallet for the Emergency Kill Switch (optional)</span>
                             <span className="mt-0.5 block text-xs text-muted-foreground">
-                                Recommended. For a gift vault, enable this and enter a separate wallet you control here; put the recipient’s wallet in Backup wallet.
+                                For a gift, enable this and enter a separate wallet you control; put the recipient’s wallet in Backup wallet. If left off, the Backup wallet is also the safe destination and its holder can trigger the Emergency Kill Switch at any time.
                             </span>
                         </span>
                     </label>
