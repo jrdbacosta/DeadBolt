@@ -8,6 +8,8 @@ import NotFound from './pages/NotFound';
 import Index from './pages/Index';
 import Admin from './pages/Admin';
 import Partners from './pages/Partners';
+import UseCases from './pages/UseCases';
+import UseCaseDetail from './pages/UseCaseDetail';
 import Roadmap from './pages/Roadmap';
 import { DeadBoltProvider } from './hooks/useDeadBolt';
 import { FiatProvider } from './hooks/useFiat';
@@ -32,6 +34,8 @@ const App = () => {
                         <Routes>
                             <Route path="/" element={<Index />} />
                             <Route path="/partners" element={<Partners />} />
+                            <Route path="/use-cases" element={<UseCases />} />
+                            <Route path="/use-cases/:slug" element={<UseCaseDetail />} />
                             {/* Public, wallet-free pages: never gated, redirected or wrapped in auth. */}
                             <Route path="/roadmap" element={<Roadmap />} />
                             <Route path="/litepaper" element={<Roadmap />} />
