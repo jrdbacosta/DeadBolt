@@ -75,8 +75,7 @@ const FAQS: { q: string; a: React.ReactNode }[] = [
         q: 'How does the 90-day check-in timer work?',
         a: (
             <>
-                Each vault has a countdown, 90 days by default. Pick a preset from 30 days to a year, or set any custom value from 1 day to 10 years. A check-in,
-                a deposit or a withdrawal from your owner wallet resets it. If the timer reaches zero, the 90-Day Claim
+                Each vault has a countdown, 90 days by default. Pick a preset from 30 days to a year, or set any custom value from 1 day to 10 years. A check-in, SOL or token deposit or withdrawal, or a timeout change by your owner wallet resets it. If the timer reaches zero, the 90-Day Claim
                 opens: anyone can trigger the release, but funds only ever go to the backup wallet you set.
             </>
         ),
