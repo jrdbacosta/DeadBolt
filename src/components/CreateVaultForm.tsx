@@ -159,12 +159,12 @@ const CreateVaultForm = ({ onCreated }: { onCreated: () => void }) => {
                         <span>
                             <span className="block text-sm font-medium">Use a separate safe wallet for the Emergency Kill Switch (optional)</span>
                             <span className="mt-0.5 block text-xs text-muted-foreground">
-                                Recommended. Leave off and Emergency Kill Switch rescues, withdrawals and vault closures all go to your backup wallet.
+                                Recommended. For a gift vault, enable this and enter a separate wallet you control here; put the recipient’s wallet in Backup wallet.
                             </span>
                         </span>
                     </label>
                     {separateSafe && (
-                        <Field id="safe" label="Safe cold wallet" hint="Receives the Emergency Kill Switch and every normal withdrawal or vault closure. Can also trigger the sweep itself if your main wallet is compromised." error={err('safe')}>
+                        <Field id="safe" label="Safe cold wallet" hint="Must be different from the connected wallet signing creation. For a gift, use a separate wallet controlled by the giver; the recipient belongs in Backup wallet. Receives the Emergency Kill Switch and normal withdrawals or vault closures." error={err('safe')}>
                             <Input id="safe" value={safe} onChange={(e) => setSafe(e.target.value)} placeholder="Hardware / cold wallet address" className="h-11 bg-surface font-mono text-sm" />
                         </Field>
                     )}
