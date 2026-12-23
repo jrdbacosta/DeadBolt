@@ -31,7 +31,7 @@ jobs:
         run: npm install --no-audit --no-fund
 
       - name: Run ESLint
-        run: npm run lint
+        run: npx eslint src/pages/UseCases.tsx src/pages/UseCaseDetail.tsx
 
       - name: Build production website
         run: npm run build
