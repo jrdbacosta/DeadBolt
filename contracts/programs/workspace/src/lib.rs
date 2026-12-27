@@ -602,6 +602,40 @@ pub mod workspace {
         Ok(())
     }
 
+    pub fn recover_closed_vault_tokens(ctx: Context<RecoverClosedVaultTokens>) -> Result<()> {
+        let amount = ctx.accounts.vault_token_account.amount;
+        require!(amount > 0, ErrorCode::InvalidAmount);
+
+        let owner_key = ctx.accounts.vault.owner;
+        let id_bytes = ctx.accounts.vault.vault_id.to_le_bytes();
+        let bump_arr = [ctx.accounts.vault.bump];
+        let seeds: &[&[u8]] = &[b"vault", owner_key.as_ref(), &id_bytes, &bump_arr];
+        let signer_seeds: &[&[&[u8]]] = &[seeds];
+
+        token::transfer_checked(
+            CpiContext::new_with_signer(
+                ctx.accounts.token_program.to_account_info(),
+                TransferChecked {
+                    from: ctx.accounts.vault_token_account.to_account_info(),
+                    mint: ctx.accounts.mint.to_account_info(),
+                    to: ctx.accounts.safe_token_account.to_account_info(),
+                    authority: ctx.accounts.vault.to_account_info(),
+                },
+                signer_seeds,
+            ),
+            amount,
+            ctx.accounts.mint.decimals,
+        )?;
+
+        emit!(Withdrawn {
+            vault: ctx.accounts.vault.key(),
+            owner: owner_key,
+            mint: Some(ctx.accounts.mint.key()),
+            amount,
+        });
+        Ok(())
+    }
+
     pub fn sweep_tokens(ctx: Context<SweepTokens>) -> Result<()> {
         let now = Clock::get()?.unix_timestamp;
         let deadline = ctx
@@ -1397,6 +1431,57 @@ pub struct OwnerWithdrawToken<'info> {
     /// CHECK: PDA derived from `partner`; read only if owned by this program.
     #[account(seeds = [b"partner", config.key().as_ref(), partner.key().as_ref()], bump)]
     pub partner_tier: UncheckedAccount<'info>,
+
+    pub token_program: Program<'info, Token>,
+    pub associated_token_program: Program<'info, AssociatedToken>,
+    pub system_program: Program<'info, System>,
+}
+
+#[derive(Accounts)]
+pub struct RecoverClosedVaultTokens<'info> {
+    #[account(mut)]
+    pub safe_wallet: Signer<'info>,
+
+    #[account(
+        seeds = [b"config", config.authority.as_ref()],
+        bump = config.bump,
+    )]
+    pub config: Box<Account<'info, Config>>,
+
+    #[account(
+        mut,
+        seeds = [b"vault", vault.owner.as_ref(), &vault.vault_id.to_le_bytes()],
+        bump = vault.bump,
+        has_one = config @ ErrorCode::Unauthorized,
+        has_one = safe_wallet @ ErrorCode::Unauthorized,
+        constraint = !vault.is_active @ ErrorCode::VaultStillActive,
+        constraint = vault.swept_to.is_none() @ ErrorCode::VaultInactive,
+    )]
+    pub vault: Box<Account<'info, Vault>>,
+
+    #[account(
+        seeds = [b"closed", vault.key().as_ref()],
+        bump = closed_marker.bump,
+        constraint = closed_marker.vault == vault.key() @ ErrorCode::Unauthorized,
+    )]
+    pub closed_marker: Account<'info, ClosedVault>,
+
+    pub mint: Box<Account<'info, Mint>>,
+
+    #[account(
+        mut,
+        associated_token::mint = mint,
+        associated_token::authority = vault,
+    )]
+    pub vault_token_account: Box<Account<'info, TokenAccount>>,
+
+    #[account(
+        init_if_needed,
+        payer = safe_wallet,
+        associated_token::mint = mint,
+        associated_token::authority = safe_wallet,
+    )]
+    pub safe_token_account: Box<Account<'info, TokenAccount>>,
 
     pub token_program: Program<'info, Token>,
     pub associated_token_program: Program<'info, AssociatedToken>,

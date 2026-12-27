@@ -1295,6 +1295,57 @@ describe("deadbolt vault", () => {
       };
     }
 
+    async function recoverClosedVaultTokensIx(v: VaultSetup, safeSigner: Signer) {
+      const vaultAta = await ataFor(v.vault, mint.address);
+      const safeAta = await ataFor(v.safe.address, mint.address);
+      const closedMarker = await closedFor(v.vault);
+      return {
+        programAddress,
+        accounts: [
+          ws(safeSigner),
+          r(configPDA),
+          w(v.vault),
+          r(closedMarker),
+          r(mint.address),
+          w(vaultAta),
+          w(safeAta),
+          r(TOKEN_PROGRAM),
+          r(ATA_PROGRAM),
+          r(SYSTEM_PROGRAM),
+        ],
+        data: coder.instruction.encode("recover_closed_vault_tokens", {}),
+      };
+    }
+
+    it("safe wallet recovers leftover SPL tokens after ordinary close without a rescue fee", async () => {
+      const v = await setupVault({ deposit: 0n });
+      const ownerAta = await fundTokens(v.owner, 20_000n);
+      await sendIx(await depositTokenIx(v.owner, ownerAta, v, 20_000n), v.owner);
+      const vaultAta = await ataFor(v.vault, mint.address);
+      const safeAta = await ataFor(v.safe.address, mint.address);
+
+      // Deliberately omit the non-empty token account from close_vault's remaining accounts.
+      await sendIx(await closeVaultIx(v.owner, v), v.owner);
+      expect(fetchAccount<any>("Vault", v.vault).is_active).to.equal(false);
+      expect(tokenAmount(vaultAta)).to.equal(20_000n);
+
+      const safeBefore = bal(v.safe.address);
+      await sendIx(await recoverClosedVaultTokensIx(v, v.safe), v.safe);
+      expect(tokenAmount(vaultAta)).to.equal(0n);
+      expect(tokenAmount(safeAta)).to.equal(20_000n);
+      expect(bal(v.safe.address)).to.be.lessThan(safeBefore); // Safe wallet only funds ATA rent and transaction fees.
+    });
+
+    it("closed-vault token recovery rejects a signer other than the configured safe wallet", async () => {
+      const v = await setupVault({ deposit: 0n });
+      const ownerAta = await fundTokens(v.owner, 5_000n);
+      await sendIx(await depositTokenIx(v.owner, ownerAta, v, 5_000n), v.owner);
+      await sendIx(await closeVaultIx(v.owner, v), v.owner);
+      const stranger = await funded(1n);
+      await expectFailure(await recoverClosedVaultTokensIx(v, stranger), stranger, "Unauthorized");
+      expect(tokenAmount(await ataFor(v.vault, mint.address))).to.equal(5_000n);
+    });
+
     it("deposits and withdraws SPL tokens", async () => {
       const v = await setupVault({ deposit: 0n });
       const ownerAta = await fundTokens(v.owner, 1_000_000n);
